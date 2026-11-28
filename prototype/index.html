@@ -550,10 +550,17 @@ const clean=raw=>raw.toLowerCase().trim().replace(/[’‘]/g,"'").replace(/^[^a
 async function findEntry(raw){
   const w=clean(raw);if(!w)return null;
   for(const f of forms(w)){const sh=await shard(f[0]);if(Object.hasOwn(sh,f))return{lemma:f,say:sh[f][0],senses:sh[f][1]}}
+  // not in WordNet: Wiktionary's newer and rarer words, fetched only when needed
+  for(const f of forms(w)){if(f.length<2)continue;const wk=await wkShard(f);if(!Object.hasOwn(wk,f))continue;let r=wk[f];
+    if(typeof r==="string"){const to=r;const sh=await shard(to[0]);if(Object.hasOwn(sh,to))return{lemma:to,say:sh[to][0],senses:sh[to][1]};const w2=await wkShard(to);if(Array.isArray(w2[to]))return{lemma:to,say:w2[to][0],senses:w2[to][1]};continue}
+    return{lemma:f,say:r[0],senses:r[1]}}
   return null;
 }
+const wkShards={};
+let wkIndex=null;const wkIdx=()=>wkIndex??=fetch("dict/wk/index.json").then(r=>r.ok?r.json():{}).catch(()=>({}));
+const wkShard=async w=>{const k=w.slice(0,2).replace(/[^a-z]/g,"_");const f=(await wkIdx())[k];if(!f)return {};return wkShards[f]??=fetch(`dict/wk/${f}.json`).then(r=>r.ok?r.json():{}).catch(()=>({}))};
 const lev=(a,b)=>{const d=Array.from({length:b.length+1},(_,i)=>i);for(let i=1;i<=a.length;i++){let p=d[0];d[0]=i;for(let j=1;j<=b.length;j++){const t=d[j];d[j]=Math.min(d[j]+1,d[j-1]+1,p+(a[i-1]===b[j-1]?0:1));p=t}}return d[b.length]};
-async function fuzzy(w,n=3){if(!w)return[];await shard(w[0]);const best=[];for(const k of keys[w[0]]||[]){if(Math.abs(k.length-w.length)>2)continue;const s=lev(w,k);if(s<=2)best.push([s,k])}return best.sort((a,b)=>a[0]-b[0]).slice(0,n).map(x=>x[1])}
+async function fuzzy(w,n=3){if(!w)return[];await shard(w[0]);const best=[];const wk=w.length>=2?Object.keys(await wkShard(w)):[];for(const k of [...(keys[w[0]]||[]),...wk]){if(Math.abs(k.length-w.length)>2)continue;const s=lev(w,k);if(s<=2&&!best.some(x=>x[1]===k))best.push([s,k])}return best.sort((a,b)=>a[0]-b[0]).slice(0,n).map(x=>x[1])}
 const STOP=new Set("a an the and or but of to in on at for with by from as is was were be been being it its this that these those he she they them his her their him i you we our my your me us not no so if then than too very can could would should will shall may might must do does did have has had there here what which who whom whose when where why how all any some such into about over after before up down out off again just".split(" "));
 const toks=s=>(s||"").toLowerCase().match(/[a-z]+/g)?.filter(t=>t.length>2&&!STOP.has(t)).map(t=>t.slice(0,5))||[];
 function pickSense(senses,context,lemma){ // simplified Lesk: overlap between your sentence and each sense
@@ -998,7 +1005,7 @@ function pageShelf(){
    ${rhythmHTML()}
    ${yearsWithReading().length?`<section class="sect"><h2>The year</h2><p class="lede">A page for each year of your reading.</p><div class="center" style="justify-content:flex-start">${yearsWithReading().map(y=>`<button class="txtbtn" style="letter-spacing:0;text-transform:none;font-family:var(--f-display);font-size:24px" data-act="year" data-v="${y}">${y}</button>`).join("")}</div></section>`:""}
    <div class="orn-c">❦</div><div class="center"><button class="txtbtn" data-go="import">Bring in from Notes</button><button class="txtbtn dim" data-go="prefs">Preferences</button></div>
-   <p class="lib-foot" style="margin-top:14px">Definitions from WordNet, Princeton University. Pronunciations from the CMU Pronouncing Dictionary and eSpeak NG.${S.words.some(w=>w.sample)?`<br><button class="txtbtn dim" data-act="reset" style="letter-spacing:0;text-transform:none;font-size:inherit;text-decoration:underline;min-height:0">Remove the example words</button>`:""}</p></div>`,"shelf");
+   <p class="lib-foot" style="margin-top:14px">Definitions from WordNet, Princeton University. Rarer and newer words from Wiktionary (CC BY-SA 4.0). Pronunciations from the CMU Pronouncing Dictionary, Wiktionary and eSpeak NG.${S.words.some(w=>w.sample)?`<br><button class="txtbtn dim" data-act="reset" style="letter-spacing:0;text-transform:none;font-size:inherit;text-decoration:underline;min-height:0">Remove the example words</button>`:""}</p></div>`,"shelf");
 }
 // ----- importing from Notes -----
 const isHeading=l=>/^\s*#{1,6}\s+\S/.test(l), isRule=l=>/^\s*(-{3,}|={3,}|\*{3,}|_{3,})\s*$/.test(l);
@@ -1046,7 +1053,7 @@ function previewImport(){
 }
 async function doImport(){
   const blocks=impBlocks;if(!blocks.length)return;const msg=$("impMsg");
-  const missed=[];let made=0,overlap=0,k=0;const total=blocks.reduce((a,b)=>a+b.words.length,0);let lastBook=null;
+  const missed=[];let made=0,overlap=0,already=0,k=0;const total=blocks.reduce((a,b)=>a+b.words.length,0);let lastBook=null;
   for(const blk of blocks){
     let b=blk.bookId?S.books.find(x=>x.id===blk.bookId):S.books.find(x=>x.title.toLowerCase()===blk.title.toLowerCase());
     if(!b){b={id:uid(),title:blk.title,author:""};if($("impDone")?.checked)b.finished=true;S.books.push(b)}lastBook=b;
@@ -1056,14 +1063,14 @@ async function doImport(){
       const e=await findEntry(word);
       if(!e){missed.push([word,b.id]);continue}
       const ex=S.words.find(w=>w.word===e.lemma);
-      if(ex){if(!inBook(ex,b)){(ex.echoes||=[]).push({bookId:b.id,at:now(),imported:true});overlap++}continue}
+      if(ex){if(!inBook(ex,b)){(ex.echoes||=[]).push({bookId:b.id,at:now(),imported:true});overlap++}else already++;continue}
       // spread first returns over the coming days, about eight a day, so Revisit never floods
       S.words.push({id:uid(),bookId:b.id,word:e.lemma,typed:clean(word),say:e.say,senses:e.senses,pick:0,context:"",strength:0,added:t+=MIN,due:now()+DAY*(1+Math.floor(made/8)),known:false,echoes:[],note:"",owns:[],imported:true});made++;
     }
   }
   if(blocks.length===1&&!lastBook.finished)S.active=lastBook.id;save();
   const fixes=[];for(const [m,bid] of missed){fixes.push([m,(await fuzzy(clean(m),1))[0],bid])}
-  msg.innerHTML=`<p class="psub" style="margin-bottom:10px">${made} word${made===1?"":"s"} set${blocks.length>1?` across ${blocks.length} books`:` in <i>${esc(blocks[0].title)}</i>`}.${overlap?`<br>${overlap} ${overlap===1?"was":"were"} already in another of your books. The Commonplace shows them together.`:""}<br>They'll come back in Revisit a few at a time over the next ${Math.max(1,Math.ceil(made/8))} day${made>8?"s":""}.</p>
+  msg.innerHTML=`<p class="psub" style="margin-bottom:10px">${made} word${made===1?"":"s"} set${blocks.length>1?` across ${blocks.length} books`:` in <i>${esc(blocks[0].title)}</i>`}.${already?`<br>${already} ${already===1?"was":"were"} already here.`:""}${overlap?`<br>${overlap} ${overlap===1?"was":"were"} already in another of your books. The Commonplace shows them together.`:""}<br>They'll come back in Revisit a few at a time over the next ${Math.max(1,Math.ceil(made/8))} day${made>8?"s":""}.</p>
    ${fixes.length?`<p class="sc">Not in the dictionary</p><ul>${fixes.map(([m,f,bid])=>`<li>“${esc(m)}” ${f?`— did you mean <button class="txtbtn" style="letter-spacing:0;text-transform:none;font-size:18px;font-style:italic;min-height:36px" data-act="impfix" data-w="${esc(f)}" data-b="${bid}">${esc(f)}</button>, or `:"— "}<button class="txtbtn dim" style="letter-spacing:0;text-transform:none;font-size:16px;min-height:36px" data-act="impown" data-w="${esc(m)}" data-b="${bid}">keep it as it is</button></li>`).join("")}</ul>${fixes.length>1?`<div class="center"><button class="txtbtn dim" data-act="impownall">Keep all ${fixes.length} as they are</button></div>`:""}`:""}
    <div class="center" style="margin-top:12px">${overlap?`<button class="txtbtn" data-go="commonplace">See them together</button>`:""}<button class="txtbtn" data-act="importmore">Bring in another</button><button class="txtbtn dim" data-close>Open the book</button></div>`;
   if(impInto){const pg=$("impMsg").querySelector("[data-act=importmore]");pg?.remove()}

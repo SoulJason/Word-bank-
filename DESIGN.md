@@ -162,6 +162,7 @@ SwiftUI notes: paging `ScrollView` with `.scrollTargetBehavior(.viewAligned)`; i
 ## 8. Dictionary: free, offline, no credits
 
 - **WordNet 3.1** (Princeton, free licence): meanings, examples, literary quotations, synonyms. **CMU Pronouncing Dictionary** for pronunciations, with **eSpeak NG** (run once at build time) filling the ~47,000 words CMU lacks, so all but 2 words have a plain respelling. The speaker shows for every word regardless.
+- **Wiktionary supplement** (`prototype/dict/wk/`, CC BY-SA 4.0 via kaikki.org): 366,000 rarer and newer words WordNet lacks (*apophenia, liminal, pareidolia, sonder, ekphrasis, doomscrolling…*), with examples and pronunciations, plus 88,000 irregular forms. Fetched only when WordNet misses, in ~1.5 MB pieces. Built by `tools/wiktionary-filter.py` (streams kaikki.org's English extract) and `tools/build-wiktionary.mjs`.
 - `tools/build-dictionary.mjs` builds 26 JSON files (~15 MB, 82,784 words) loaded one letter at a time. Proper names are flagged so autocomplete skips them. Licence in `prototype/dict/LICENSE.txt`.
 - Optional, free, online-only extras for the native app: the Free Dictionary API (dictionaryapi.dev) for audio and etymology; Apple's built-in dictionary as a "full entry" view.
 

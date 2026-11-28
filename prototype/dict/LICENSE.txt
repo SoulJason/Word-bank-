@@ -53,3 +53,6 @@ OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 
 -----
 Pronunciations for words the CMU dictionary lacks were generated with eSpeak NG (https://github.com/espeak-ng/espeak-ng), run once at build time; its phonetic output was converted to plain respellings. eSpeak NG itself is not included.
+
+-----
+Rarer and newer words (dict/wk/): from English Wiktionary (https://en.wiktionary.org), by the contributors to Wiktionary, listed in each page's history; extracted by wiktextract and published by kaikki.org (https://kaikki.org/dictionary/English/). Licensed CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0/). Margin keeps only words WordNet lacks, their first few senses, examples and pronunciations; pronunciations missing from Wiktionary were generated with eSpeak NG. This derived data is shared under the same licence.
